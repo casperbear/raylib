@@ -91,12 +91,15 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
 - raymath.h: `RAYMATH_USE_SIMD_INTRINSICS` defaults to 1.
 - config.h: `RL_CULL_DISTANCE_NEAR 0.125`, `RL_CULL_DISTANCE_FAR 2000.0`, `SUPPORT_SCREEN_CAPTURE 0` (no F12 screenshots).
 - external/stb_image.h: commented-out "dirty alpha" cleanup experiments in the PNG parser (inactive).
-- external/stb_truetype.h (v1.26 = latest upstream, 2021), `stbtt__GetGlyphGPOSInfoAdvance` + new static
-  `stbtt__IsGPOSKernLookup` (2026-10-10, "Fork" comments): only lookups of 'kern' features (any script), extension
-  lookups (type 9) followed, the first applying subtable of each lookup summed over the lookups (upstream: the first
-  subtable covering glyph1 in any pair lookup, an unsupported one aborted with 0). Still unsupported: value formats
-  other than XAdvance only, GPOS 1.1, falling back to 'kern' when GPOS has no kern feature. If upstream stb ever
-  updates this function, re-apply by hand.
+- external/stb_truetype.h (v1.28, 2026-11-12, merged 2026-11-29), `stbtt__GetGlyphGPOSInfoAdvance` + new static
+  `stbtt__IsGPOSKernLookup` (2026-10-10, "Fork" comments): only lookups of 'kern' features (any script), the first
+  applying subtable of each lookup summed over the lookups (upstream: the first subtable covering glyph1 in any pair
+  lookup, an unsupported one aborts with 0). Since v1.27 / 1.28 upstream itself follows extension lookups (type 9; the
+  fork's own version was replaced by upstream's in the merge), accepts GPOS 1.1, value format 68 (XAdvance +
+  XAdvDevice) and falls back to 'kern' when GPOS gives 0 for a pair (`stbtt_GetGlyphKernAdvance`). Still unsupported:
+  other value formats. If upstream stb updates this function again, re-apply by hand. v1.26 fork vs v1.28 fork
+  (2026-11-29, probe DLL): identical glyph indices, metrics, 24 px bitmaps and all ASCII kerning pairs on the 30 MixMage
+  candidate fonts.
 - raylib.h: `InitWindow` comment notes that 0 width/height opens fullscreen.
 - `SetTargetFPS` (rcore.c, raylib.h): `float fps` instead of `int` (2026-10-11; `CORE.Time.target` was already a double),
   for fractional rates and MixMage's planned adaptive frame cap. `fps < 1` still means no limit; int callers (examples,

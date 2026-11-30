@@ -818,12 +818,21 @@ Wave LoadWaveFromMemory(const char *fileType, const unsigned char *fileData, int
 
         if (success)
         {
+            // Fork: raw frames only where the file's layout is what raylib's sample size means (8 = unsigned PCM,
+            // 16 = PCM, 32 = float), dr_wav converts the rest (24 / 32-bit integer PCM, 64-bit float, ADPCM, A-law,
+            // mu-law): to float above 16 bits, else to 16 bits
+            bool readRaw = (((wav.translatedFormatTag == DR_WAVE_FORMAT_PCM) && ((wav.bitsPerSample == 8) || (wav.bitsPerSample == 16))) ||
+                ((wav.translatedFormatTag == DR_WAVE_FORMAT_IEEE_FLOAT) && (wav.bitsPerSample == 32)));
+
             wave.frameCount = (unsigned int)wav.totalPCMFrameCount;
             wave.sampleRate = wav.sampleRate;
-            wave.sampleSize = wav.bitsPerSample;
+            wave.sampleSize = readRaw? wav.bitsPerSample : ((wav.bitsPerSample > 16)? 32 : 16);
             wave.channels = wav.channels;
             wave.data = RL_CALLOC((size_t)wave.frameCount*wave.channels*wave.sampleSize/8, 1);
-            drwav_read_pcm_frames(&wav, wave.frameCount, (drwav_int16 *)wave.data);
+
+            if (readRaw) drwav_read_pcm_frames(&wav, wave.frameCount, wave.data);
+            else if (wave.sampleSize == 32) drwav_read_pcm_frames_f32(&wav, wave.frameCount, (float *)wave.data);
+            else drwav_read_pcm_frames_s16(&wav, wave.frameCount, (drwav_int16 *)wave.data);
         }
         else TRACELOG(LOG_WARNING, "WAVE: Failed to load WAV data");
 
@@ -1356,8 +1365,9 @@ Music LoadMusicStream(const char *fileName)
         {
             music.ctxType = MUSIC_AUDIO_WAV;
             music.ctxData = ctxWav;
-            int sampleSize = ctxWav->bitsPerSample;
-            if (ctxWav->bitsPerSample == 24) sampleSize = 16;   // Forcing conversion to s16 on UpdateMusicStream()
+            // Fork: UpdateMusicStream() converts to s16 or f32 only, so any other sample size streamed nothing (8-bit, A-law,
+            // mu-law, ADPCM, 64-bit float); 24-bit to s16 as upstream
+            int sampleSize = (ctxWav->bitsPerSample > 24)? 32 : 16;
 
             music.stream = LoadAudioStream(ctxWav->sampleRate, sampleSize, ctxWav->channels);
             music.frameCount = (unsigned int)ctxWav->totalPCMFrameCount;
@@ -1552,8 +1562,9 @@ Music LoadMusicStreamFromMemory(const char *fileType, const unsigned char *data,
         {
             music.ctxType = MUSIC_AUDIO_WAV;
             music.ctxData = ctxWav;
-            int sampleSize = ctxWav->bitsPerSample;
-            if (ctxWav->bitsPerSample == 24) sampleSize = 16;   // Forcing conversion to s16 on UpdateMusicStream()
+            // Fork: UpdateMusicStream() converts to s16 or f32 only, so any other sample size streamed nothing (8-bit, A-law,
+            // mu-law, ADPCM, 64-bit float); 24-bit to s16 as upstream
+            int sampleSize = (ctxWav->bitsPerSample > 24)? 32 : 16;
 
             music.stream = LoadAudioStream(ctxWav->sampleRate, sampleSize, ctxWav->channels);
             music.frameCount = (unsigned int)ctxWav->totalPCMFrameCount;

@@ -49,8 +49,8 @@ Requires GL 3.3 / ES 3; the functions warn and return 0 on GL 1.1 / 2.1 (compres
 `PIXELFORMAT_COMPRESSED_BPTC_RGBA` / `RL_PIXELFORMAT_COMPRESSED_BPTC_RGBA` (BC7, 2026-10-27) is appended LAST to both pixel
 format enums, so upstream values and the `>= COMPRESSED_DXT1_RGB` "compressed" checks keep working. Upstream functions that
 learned it: `rlGetGlTextureFormats` (`GL_COMPRESSED_RGBA_BPTC_UNORM`, `GRAPHICS_API_OPENGL_43` only), `rlGetPixelFormatName`,
-`rlGetPixelDataSize` (16-byte blocks), `GetPixelDataSize` (8 bpp, 16-byte minimum). rltexgpu.h (raylib's compressed-texture
-file loaders) knows nothing of DX10 headers or BC7.
+`rlGetPixelDataSize` (16-byte blocks; `GetPixelDataSize` only calls it since upstream 8122b664). rltexgpu.h (raylib's
+compressed-texture file loaders) knows nothing of DX10 headers or BC7.
 
 ## Fork-only API (kerning, 2026-10-08)
 
@@ -84,6 +84,19 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
   truncation (2026-10-08; upstream master still truncates). Measured on a 44-character pangram: truncation made it 18-30
   px narrower than the exact sum (7-12% at sizes 16-20), rounding within +-5 px.
 
+- `rlGetPixelDataSize` (rlgl.h; public since upstream 8122b664, 2026-11-29, which also made `GetPixelDataSize` call it):
+  compressed formats counted in whole 4x4 blocks, as upstream's own 66392fe0 (#5416) did. 8122b664 put back the bpp formula
+  (a 16-byte minimum only below 4x4 on both sides), which undercounts mipmap levels with a side not a multiple of 4 (BC7
+  8x10: 80 bytes instead of 96, 4x5: 20 instead of 32): `rlLoadTextureArrayCompressed` steps through the DDS data by these
+  sizes, so every level and slice after the first such level would be misread. Keep the block math if upstream touches it.
+- WAV loading (raudio.c, 2026-11-30): upstream c2874104 made `LoadWaveFromMemory` keep the file's `bitsPerSample` and read
+  raw frames, but a Wave's sampleSize means u8 / s16 / f32 to `LoadSoundFromWave`, `WaveFormat` and `LoadWaveSamples`:
+  24 / 32-bit integer PCM and 64-bit float became noise (24-bit over-read its buffer), A-law / mu-law / ADPCM were never
+  decoded. The fork reads raw frames only for 8 / 16-bit PCM and 32-bit float (by `translatedFormatTag`) and has dr_wav
+  convert the rest: to f32 above 16 bits, else to s16. Streamed music (`LoadMusicStream`, `LoadMusicStreamFromMemory`):
+  `UpdateMusicStream` reads WAV only as s16 or f32, so sampleSize = f32 above 24 bits, else s16 (upstream: the file's size,
+  24 -> 16; 8-bit, A-law, mu-law, ADPCM and 64-bit float streamed nothing). Checked with a probe DLL (all of those
+  encodings, mono and 24-bit stereo; ADPCM bit-exact against its encoder). Reported upstream as a comment on PR #6429.
 - `DrawMesh`, `DrawMeshInstanced` (rmodels.c): bind a material map with `slices > 0` as a texture array.
   Convention: per-vertex slice in `texcoords2.x` (DrawMesh), per-instance slice in `transforms[i].m3` (DrawMeshInstanced).
 - `CameraMoveToTarget` (rcamera.h): early return when `delta == 0`.

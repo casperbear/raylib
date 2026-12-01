@@ -87,9 +87,13 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
 
 - `rlGetPixelDataSize` (rlgl.h; public since upstream 8122b664, 2026-11-29, which also made `GetPixelDataSize` call it):
   compressed formats counted in whole 4x4 blocks, as upstream's own 66392fe0 (#5416) did. 8122b664 put back the bpp formula
-  (a 16-byte minimum only below 4x4 on both sides), which undercounts mipmap levels with a side not a multiple of 4 (BC7
+  (an 8 / 16-byte minimum only below 4x4 on both sides), which undercounts mipmap levels with a side not a multiple of 4 (BC7
   8x10: 80 bytes instead of 96, 4x5: 20 instead of 32): `rlLoadTextureArrayCompressed` steps through the DDS data by these
   sizes, so every level and slice after the first such level would be misread. Keep the block math if upstream touches it.
+  Upstream's own `rlLoadTexture` / `rlLoadTextureCubemap` are hit the same way (compressed only; square power-of-two sizes
+  are fine). Reported upstream as a comment on PR #6457 (2026-12-01), together with rltexgpu.h's DDS size guess
+  (`size + size/3` since #4399: 14 bytes short for a full DXT1 256x256 chain, too large for short chains; LoadImage's .dds
+  path only, which MixMage does not use).
 - WAV loading (raudio.c, 2026-11-30): upstream c2874104 made `LoadWaveFromMemory` keep the file's `bitsPerSample` and read
   raw frames, but a Wave's sampleSize means u8 / s16 / f32 to `LoadSoundFromWave`, `WaveFormat` and `LoadWaveSamples`:
   24 / 32-bit integer PCM and 64-bit float became noise (24-bit over-read its buffer), A-law / mu-law / ADPCM were never

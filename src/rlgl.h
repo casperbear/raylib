@@ -5412,13 +5412,11 @@ const char *rlGetPixelFormatName(unsigned int format)
 
 // Get pixel data size in bytes (image or texture)
 // NOTE: Size depends on pixel format
-// Fork: compressed formats counted in whole 4x4 blocks (upstream 66392fe0, #5416), not upstream's bpp formula of
-// 8122b664, which undercounts levels whose sides are not multiples of 4 (e.g. 8x10, 4x5 mipmaps)
 int rlGetPixelDataSize(int width, int height, int format)
 {
     int dataSize = 0;       // Size in bytes
     int bpp = 0;            // Bits per pixel
-
+    
     if ((width <= 0) || (height <= 0)) return dataSize;
 
     switch (format)

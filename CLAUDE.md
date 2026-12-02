@@ -85,15 +85,16 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
   truncation (2026-10-08; upstream master still truncates). Measured on a 44-character pangram: truncation made it 18-30
   px narrower than the exact sum (7-12% at sizes 16-20), rounding within +-5 px.
 
-- `rlGetPixelDataSize` (rlgl.h; public since upstream 8122b664, 2026-11-29, which also made `GetPixelDataSize` call it):
-  compressed formats counted in whole 4x4 blocks, as upstream's own 66392fe0 (#5416) did. 8122b664 put back the bpp formula
-  (an 8 / 16-byte minimum only below 4x4 on both sides), which undercounts mipmap levels with a side not a multiple of 4 (BC7
-  8x10: 80 bytes instead of 96, 4x5: 20 instead of 32): `rlLoadTextureArrayCompressed` steps through the DDS data by these
-  sizes, so every level and slice after the first such level would be misread. Keep the block math if upstream touches it.
-  Upstream's own `rlLoadTexture` / `rlLoadTextureCubemap` are hit the same way (compressed only; square power-of-two sizes
-  are fine). Reported upstream as a comment on PR #6457 (2026-12-01), together with rltexgpu.h's DDS size guess
-  (`size + size/3` since #4399: 14 bytes short for a full DXT1 256x256 chain, too large for short chains; LoadImage's .dds
-  path only, which MixMage does not use).
+- `rlGetPixelDataSize` (rlgl.h; public since upstream 8122b664, which also made `GetPixelDataSize` call it): the fork only
+  adds `RL_PIXELFORMAT_COMPRESSED_BPTC_RGBA` to the 16-byte case. Compressed sizes must stay whole 4x4 blocks:
+  `rlLoadTextureArrayCompressed` steps through the DDS data by them (a bpp formula undercounts levels with a side not a
+  multiple of 4, e.g. BC7 8x10 or 4x5 mips, and misreads every later level and slice). 8122b664 had put a bpp formula back;
+  the fork kept the blocks until upstream restored them in ca159bac (2026-12-02, after the fork's report on PR #6457).
+- rltexgpu.h (not changed by the fork; raylib's compressed-texture file loaders, LoadImage's .dds / .ktx / .pvr path, unused
+  by MixMage): since upstream 463568d7 (#6461, the human's PR, 2026-12-02) the DDS / KTX / PVR loaders copy the whole mip
+  chain as `rlLoadTexture` reads it, and its own `get_pixel_data_size` mirrors ca159bac. Left upstream (named in #6461's
+  description): ASTC 8x8 counted as 4 bytes per 4x4 block (right only for sides that are multiples of 8; the ASTC loader's
+  own size line likewise) and PVRTC levels below 8x8 (stored as 8x8 = 32 bytes, counted as 8).
 - WAV loading (raudio.c, 2026-11-30): upstream c2874104 made `LoadWaveFromMemory` keep the file's `bitsPerSample` and read
   raw frames, but a Wave's sampleSize means u8 / s16 / f32 to `LoadSoundFromWave`, `WaveFormat` and `LoadWaveSamples`:
   24 / 32-bit integer PCM and 64-bit float became noise (24-bit over-read its buffer), A-law / mu-law / ADPCM were never
@@ -108,7 +109,6 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
 - `rlEnd` (rlgl.h): depth increment `1/10000` instead of `1/20000`.
 - raymath.h: `RAYMATH_USE_SIMD_INTRINSICS` defaults to 1.
 - config.h: `RL_CULL_DISTANCE_NEAR 0.125`, `RL_CULL_DISTANCE_FAR 2000.0`, `SUPPORT_SCREEN_CAPTURE 0` (no F12 screenshots).
-- external/stb_image.h: commented-out "dirty alpha" cleanup experiments in the PNG parser (inactive).
 - external/stb_truetype.h (v1.28, 2026-11-12, merged 2026-11-29), `stbtt__GetGlyphGPOSInfoAdvance` + new static
   `stbtt__IsGPOSKernLookup` (2026-10-10, "Fork" comments): only lookups of 'kern' features (any script), the first
   applying subtable of each lookup summed over the lookups (upstream: the first subtable covering glyph1 in any pair

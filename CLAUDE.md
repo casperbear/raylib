@@ -101,8 +101,9 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
   decoded. The fork reads raw frames only for 8 / 16-bit PCM and 32-bit float (by `translatedFormatTag`) and has dr_wav
   convert the rest: to f32 above 16 bits, else to s16. Streamed music (`LoadMusicStream`, `LoadMusicStreamFromMemory`):
   `UpdateMusicStream` reads WAV only as s16 or f32, so sampleSize = f32 above 24 bits, else s16 (upstream: the file's size,
-  24 -> 16; 8-bit, A-law, mu-law, ADPCM and 64-bit float streamed nothing). Checked with a probe DLL (all of those
-  encodings, mono and 24-bit stereo; ADPCM bit-exact against its encoder). Reported upstream as a comment on PR #6429.
+  24 -> 16; 8-bit, A-law and mu-law streamed noise, ADPCM silence, 64-bit float corrupted the heap). Checked with a probe
+  DLL (all of those encodings, mono and 24-bit stereo; ADPCM bit-exact against its encoder; 2026-12-03 also streamed,
+  heard through an audio stream processor).
 - `DrawMesh`, `DrawMeshInstanced` (rmodels.c): bind a material map with `slices > 0` as a texture array.
   Convention: per-vertex slice in `texcoords2.x` (DrawMesh), per-instance slice in `transforms[i].m3` (DrawMeshInstanced).
 - `CameraMoveToTarget` (rcamera.h): early return when `delta == 0`.

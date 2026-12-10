@@ -129,3 +129,15 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
   `Font.baseSize` = the size rounded (`+ 0.5f`), also used inside `LoadFontData` for the space glyph images and the
   "glyph height is bigger" warning; `GenImageFontAtlas` keeps `int` and gets baseSize. Drawn at baseSize the atlas is
   1:1. Integer sizes behave as before; int callers convert implicitly.
+
+## Known upstream bugs not affecting MixMage
+
+Left unfixed in the fork; recheck after each merge whether MixMage now uses the code or upstream fixed it.
+
+- `ImageDrawImagePro` (rtextures.c, rework 6177b477 of 2026-12-09, marked WIP). MixMage calls none of its users (2026-12-10).
+  - Unrotated path: `if (colSrc.a == 0) continue;` skips the `pSrc` / `pDst` increments, so each row stops at its first
+    transparent source pixel. Hits `ImageDraw`, `ImageDrawImage*`, `ImageDrawText*` and the fork-kerned `ImageTextEx`.
+    Deleting the line restores the old output (`ColorAlphaBlend` returns dst for alpha 0).
+  - Rotated path: samples `src` with the resized copy's srcRec / stride (scale + rotation wrong); the axis-aligned
+    destination crop runs first (shifts / stretches near the edges); its early `return` leaks `imSrcMod`.
+- rltexgpu ASTC 8x8 / PVRTC small levels: see rltexgpu under "Fork changes inside upstream functions / settings".

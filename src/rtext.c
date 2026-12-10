@@ -338,6 +338,7 @@ Font GetFontDefault()
 }
 
 // Load Font from file into GPU memory (VRAM)
+// NOTE: Dependant on [rcore]: IsFileExtension()
 Font LoadFont(const char *fileName)
 {
     // Default values for ttf font generation
@@ -386,8 +387,10 @@ Font LoadFont(const char *fileName)
 }
 
 // Load font from file with defined codepoints and generation size
-// NOTE: NULL for codepoints and 0 for codepointCount to load the default character set (32..126),
-// font size is provided in pixels height (fork: float, a fractional size rasterizes at that exact scale, Font.baseSize rounds it)
+// WARNING: fontSize must be provided in pixels and represents maximum glyph height
+// (fork: float, a fractional size rasterizes at that exact scale, Font.baseSize rounds it)
+// NOTE: codepoints + codepointCount define array of requested glyphs, use NULL and 0 to load the default character set (32..126)
+// NOTE: Dependant on [rcore]: LoadFileData(), UnloadFileData(), GetFileExtension()
 Font LoadFontEx(const char *fileName, float fontSize, const int *codepoints, int codepointCount)
 {
     Font font = { 0 };
@@ -1045,6 +1048,7 @@ void UnloadFont(Font font)
 }
 
 // Export font as code file, returns true on success
+// NOTE: Dependant on [rcore]: SaveFileText(), GetFileNameWithoutExt()
 bool ExportFontAsCode(Font font, const char *fileName)
 {
     bool result = false;

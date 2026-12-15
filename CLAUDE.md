@@ -134,11 +134,7 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
 
 Left unfixed in the fork; recheck after each merge whether MixMage now uses the code or upstream fixed it.
 
-- `ImageDrawImagePro` (rtextures.c, rework 6177b477 of 2026-12-09, marked WIP). MixMage calls none of its users (2026-12-10).
-  The human's PR #6484 (717d1cc1, merged 2026-12-15) fixed the unrotated path's rows stopping at their first transparent
-  pixel and the rotated path's `imSrcMod` leak at its early `return`; its description names the rest:
-  - Rotated path: samples `src` with the resized copy's srcRec / stride (scale + rotation wrong); the axis-aligned
-    destination crop runs first (shifts / stretches near the edges).
-  - Unrotated path: without blending (opaque source format, tint alpha 255) the tint's RGB is ignored (memcpy and
-    `colBlend = colSrc`); the rotated path applies it.
+- `ImageDrawImagePro` (rtextures.c; MixMage calls none of its users, 2026-12-15): all bugs found here are fixed upstream by
+  the human's PRs #6484 and #6486 (both merged 2026-12-15). Not a bug but to know: since d3d7e899 it draws mipmap level 0
+  only (upstream commented the mipmap step out), so regenerate mipmaps after drawing into an image that has them.
 - rltexgpu ASTC 8x8 / PVRTC small levels: see rltexgpu under "Fork changes inside upstream functions / settings".

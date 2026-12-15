@@ -103,7 +103,7 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
   `UpdateMusicStream` reads WAV only as s16 or f32, so sampleSize = f32 above 24 bits, else s16 (upstream: the file's size,
   24 -> 16; 8-bit, A-law and mu-law streamed noise, ADPCM silence, 64-bit float corrupted the heap). Checked with a probe
   DLL (all of those encodings, mono and 24-bit stereo; ADPCM bit-exact against its encoder; 2026-12-03 also streamed,
-  heard through an audio stream processor).
+  heard through an audio stream processor). Proposed upstream in #6463, not merged.
 - `DrawMesh`, `DrawMeshInstanced` (rmodels.c): bind a material map with `slices > 0` as a texture array.
   Convention: per-vertex slice in `texcoords2.x` (DrawMesh), per-instance slice in `transforms[i].m3` (DrawMeshInstanced).
 - `CameraMoveToTarget` (rcamera.h): early return when `delta == 0`.
@@ -135,9 +135,10 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
 Left unfixed in the fork; recheck after each merge whether MixMage now uses the code or upstream fixed it.
 
 - `ImageDrawImagePro` (rtextures.c, rework 6177b477 of 2026-12-09, marked WIP). MixMage calls none of its users (2026-12-10).
-  - Unrotated path: `if (colSrc.a == 0) continue;` skips the `pSrc` / `pDst` increments, so each row stops at its first
-    transparent source pixel. Hits `ImageDraw`, `ImageDrawImage*`, `ImageDrawText*` and the fork-kerned `ImageTextEx`.
-    Deleting the line restores the old output (`ColorAlphaBlend` returns dst for alpha 0).
+  The human's PR #6484 (717d1cc1, merged 2026-12-15) fixed the unrotated path's rows stopping at their first transparent
+  pixel and the rotated path's `imSrcMod` leak at its early `return`; its description names the rest:
   - Rotated path: samples `src` with the resized copy's srcRec / stride (scale + rotation wrong); the axis-aligned
-    destination crop runs first (shifts / stretches near the edges); its early `return` leaks `imSrcMod`.
+    destination crop runs first (shifts / stretches near the edges).
+  - Unrotated path: without blending (opaque source format, tint alpha 255) the tint's RGB is ignored (memcpy and
+    `colBlend = colSrc`); the rotated path applies it.
 - rltexgpu ASTC 8x8 / PVRTC small levels: see rltexgpu under "Fork changes inside upstream functions / settings".

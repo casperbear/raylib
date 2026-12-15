@@ -741,7 +741,7 @@ void CloseWindow(void)
 
     // Clear CORE data, in case new window is initialized
     CORE = (CoreData){ 0 };
-    
+
     TRACELOG(LOG_INFO, "Window closed successfully");
 }
 
@@ -888,8 +888,11 @@ void EndDrawing(void)
     if (automationEventRecording) RecordAutomationEvent();    // Event recording
 #endif
 
+    // NOTE: In custom frame control mode, screeen buffers swap and events polling
+    // should be managed at user side, just be careful with the process order
+
 #if !SUPPORT_CUSTOM_FRAME_CONTROL
-    SwapScreenBuffer();                  // Copy back buffer to front buffer (screen)
+    SwapScreenBuffer();             // Copy back buffer to front buffer (screen)
 
     // Frame time control system
     CORE.Time.current = GetTime();
@@ -909,11 +912,12 @@ void EndDrawing(void)
 
         CORE.Time.frame += waitTime; // Total frame time: update + draw + wait
     }
-    
+
     PollInputEvents(); // Poll user events (before next frame update)
-    
+
 #if SUPPORT_GESTURES_SYSTEM
-    // Send current touch input to gestures system, positions normalized [0.0f..1.0f]
+    // Send current touch input to gestures system
+    // NOTE: Touch input positions are normalized [0.0f..1.0f] from screen touch/mouse positions
     GESTURES.input.pointCount = CORE.Input.Touch.pointCount;
     for (int i = 0; i < MAX_TOUCH_POINTS; i++)
     {
@@ -932,7 +936,7 @@ void EndDrawing(void)
     {
         if (CORE.Input.Touch.currentTouchState[i] == 2) CORE.Input.Touch.currentTouchState[i] = 1; // ACTION: DOWN
     }
-#endif   //  !SUPPORT_CUSTOM_FRAME_CONTROL
+#endif   // !SUPPORT_CUSTOM_FRAME_CONTROL
 
 #if SUPPORT_SCREEN_CAPTURE
     if (IsKeyPressed(KEY_F12))
@@ -2267,7 +2271,7 @@ int FileCopy(const char *srcPath, const char *dstPath)
     {
         // Get full destination directory path
         const char *dstDirPath = GetDirectoryPath(dstPath);
-        
+
         // Check if directory exist or create it otherwise
         if (DirectoryExists(dstDirPath) || (MakeDirectory(dstDirPath) == 0))
         {
@@ -3780,7 +3784,7 @@ bool ExportAutomationEventList(AutomationEventList list, const char *fileName)
     for (unsigned int i = 0; i < list.count; i++)
     {
         if ((list.events[i].type < 0) || (list.events[i].type >= MAX_AUTOMATION_EVENT_TYPES)) list.events[i].type = 0;
-        
+
         byteCount += snprintf(txtData + byteCount, 256, "e %i %i %i %i %i %i // Event: %s\n", list.events[i].frame, list.events[i].type,
             list.events[i].params[0], list.events[i].params[1], list.events[i].params[2], list.events[i].params[3], autoEventTypeName[list.events[i].type]);
     }

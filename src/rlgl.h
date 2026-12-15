@@ -4207,7 +4207,7 @@ void rlCopyFramebuffer(int x, int y, int width, int height, int format, void *pi
 #if defined(GRAPHICS_API_OPENGL_SOFTWARE)
     unsigned int glInternalFormat, glFormat, glType;
     rlGetGlTextureFormats(format, &glInternalFormat, &glFormat, &glType); // Get OpenGL texture format
-    swReadPixels(x, y, width, height, glFormat, glType, pixels);
+    swCopyPixels(x, y, width, height, glFormat, glType, pixels);
 #endif
 }
 
@@ -5416,7 +5416,7 @@ int rlGetPixelDataSize(int width, int height, int format)
 {
     int dataSize = 0;       // Size in bytes
     int bpp = 0;            // Bits per pixel
-    
+
     if ((width <= 0) || (height <= 0)) return dataSize;
 
     switch (format)

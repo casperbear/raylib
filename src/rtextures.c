@@ -1899,7 +1899,7 @@ void ImageResize(Image *image, int newWidth, int newHeight)
 void ImageResizeCanvas(Image *image, int newWidth, int newHeight, int offsetX, int offsetY, Color fill)
 {
     // Security check to avoid program crash
-    if ((image->data == NULL) || (image->width == 0) || (image->height == 0)) return;
+    if ((image->data == NULL) || (image->width == 0) || (image->height == 0) || (newWidth <= 0) || (newHeight <= 0)) return;
 
     if (image->mipmaps > 1) TRACELOG(LOG_WARNING, "Image manipulation only applied to base mipmap level");
     if (image->format >= PIXELFORMAT_COMPRESSED_DXT1_RGB) TRACELOG(LOG_WARNING, "Image manipulation not supported for compressed formats");
@@ -1941,9 +1941,10 @@ void ImageResizeCanvas(Image *image, int newWidth, int newHeight, int offsetX, i
         for (int y = 1; y < newHeight; y++) memcpy(resizedData + y*newWidth*bytesPerPixel, resizedData, newWidth*bytesPerPixel);
 
         // Copy old image to resized canvas
+        // NOTE: Nothing to copy if the image ends up fully outside the canvas
         int dstOffsetSize = ((int)dstPos.y*newWidth + (int)dstPos.x)*bytesPerPixel;
 
-        for (int y = 0; y < (int)srcRec.height; y++)
+        for (int y = 0; (srcRec.width > 0) && (y < (int)srcRec.height); y++)
         {
             memcpy(resizedData + dstOffsetSize, ((unsigned char *)image->data) + ((y + (int)srcRec.y)*image->width + (int)srcRec.x)*bytesPerPixel, (int)srcRec.width*bytesPerPixel);
             dstOffsetSize += (newWidth*bytesPerPixel);
@@ -2207,9 +2208,10 @@ void ImageBlurGaussian(Image *image, int blurSize)
             float avgG = 0.0f;
             float avgB = 0.0f;
             float avgAlpha = 0.0f;
-            int convolutionSize = blurSize;
+            // NOTE: Initial window can not go past the end of the row
+            int convolutionSize = (blurSize < image->width)? blurSize : image->width;
 
-            for (int i = 0; i < blurSize; i++)
+            for (int i = 0; i < convolutionSize; i++)
             {
                 avgR += pixelsCopy1[row*image->width + i].x;
                 avgG += pixelsCopy1[row*image->width + i].y;
@@ -2251,9 +2253,10 @@ void ImageBlurGaussian(Image *image, int blurSize)
             float avgG = 0.0f;
             float avgB = 0.0f;
             float avgAlpha = 0.0f;
-            int convolutionSize = blurSize;
+            // NOTE: Initial window can not go past the end of the column
+            int convolutionSize = (blurSize < image->height)? blurSize : image->height;
 
-            for (int i = 0; i < blurSize; i++)
+            for (int i = 0; i < convolutionSize; i++)
             {
                 avgR += pixelsCopy2[i*image->width + col].x;
                 avgG += pixelsCopy2[i*image->width + col].y;
@@ -3478,12 +3481,23 @@ void ImageClearBackground(Image *dst, Color color)
 
 // Draw pixel within an image
 // NOTE: Compressed image formats not supported
-// TODO: Consider alpha blending? Currently just using src alpha
 void ImageDrawPixel(Image *dst, int x, int y, Color color)
 {
     // Security check to avoid program crash
-    if ((dst->data == NULL) || (x < 0) || (x >= dst->width) || (y < 0) || (y >= dst->height)) return;
+    if ((dst->data == NULL) || (x < 0) || (x >= dst->width) || (y < 0) || (y >= dst->height) || (color.a == 0)) return;
 
+    int strideDst = GetPixelDataSize(dst->width, 1, dst->format);
+    int bytesPerPixelDst = strideDst/(dst->width);
+    unsigned char *pDst = (unsigned char *)dst->data + (y*dst->width + x)*bytesPerPixelDst;
+    Color colDst = GetPixelColor(pDst, dst->format);
+    Color colBlend = color;
+
+    // NOTE: Only compute alpha blending if source has alpha to blend
+    if (color.a != 255) colBlend = ColorAlphaBlend(colDst, color, WHITE);
+
+    SetPixelColor(pDst, colBlend, dst->format);
+
+/*
     switch (dst->format)
     {
         case PIXELFORMAT_UNCOMPRESSED_GRAYSCALE:
@@ -3616,6 +3630,7 @@ void ImageDrawPixel(Image *dst, int x, int y, Color color)
         } break;
         default: break;
     }
+*/
 }
 
 // Draw pixel within an image (Vector version)
@@ -3954,7 +3969,7 @@ void ImageDrawRectangleRec(Image *dst, Rectangle rec, Color color)
     if (rec.width < 0) rec.width = 0;
     if (rec.height < 0) rec.height = 0;
 
-    // Clamp the size the the image bounds
+    // Clamp the size to the image bounds
     if ((rec.x + rec.width) >= dst->width) rec.width = dst->width - rec.x;
     if ((rec.y + rec.height) >= dst->height) rec.height = dst->height - rec.y;
 
@@ -4314,7 +4329,7 @@ void ImageDrawImagePro(Image *dst, Image src, Rectangle srcRec, Rectangle dstRec
     if (srcRec.y < 0) { srcRec.height += srcRec.y; srcRec.y = 0; }
     if ((srcRec.x + srcRec.width) > src.width) srcRec.width = src.width - srcRec.x;
     if ((srcRec.y + srcRec.height) > src.height) srcRec.height = src.height - srcRec.y;
-    
+
     // NOTE: Destination rectangle limits are checked independently on each rotated/unrotated draw path
 
     // Check if source rectangle needs to be resized to destination rectangle
@@ -6056,8 +6071,22 @@ Color GetPixelColor(const void *srcPtr, int format)
 
     switch (format)
     {
-        case PIXELFORMAT_UNCOMPRESSED_GRAYSCALE: color = (Color){ ((unsigned char *)srcPtr)[0], ((unsigned char *)srcPtr)[0], ((unsigned char *)srcPtr)[0], 255 }; break;
-        case PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA: color = (Color){ ((unsigned char *)srcPtr)[0], ((unsigned char *)srcPtr)[0], ((unsigned char *)srcPtr)[0], ((unsigned char *)srcPtr)[1] }; break;
+        case PIXELFORMAT_UNCOMPRESSED_GRAYSCALE:
+        {
+            color.r = ((unsigned char *)srcPtr)[0];
+            color.g = ((unsigned char *)srcPtr)[0];
+            color.b = ((unsigned char *)srcPtr)[0];
+            color.a = 255;
+
+        } break;
+        case PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA:
+        {
+            color.r = ((unsigned char *)srcPtr)[0];
+            color.g = ((unsigned char *)srcPtr)[0];
+            color.b = ((unsigned char *)srcPtr)[0];
+            color.a = ((unsigned char *)srcPtr)[1];
+
+        }; break;
         case PIXELFORMAT_UNCOMPRESSED_R5G6B5:
         {
             color.r = (unsigned char)((((unsigned short *)srcPtr)[0] >> 11)*255/31);
@@ -6082,8 +6111,22 @@ Color GetPixelColor(const void *srcPtr, int format)
             color.a = (unsigned char)((((unsigned short *)srcPtr)[0] & 0b0000000000001111)*255/15);
 
         } break;
-        case PIXELFORMAT_UNCOMPRESSED_R8G8B8A8: color = (Color){ ((unsigned char *)srcPtr)[0], ((unsigned char *)srcPtr)[1], ((unsigned char *)srcPtr)[2], ((unsigned char *)srcPtr)[3] }; break;
-        case PIXELFORMAT_UNCOMPRESSED_R8G8B8: color = (Color){ ((unsigned char *)srcPtr)[0], ((unsigned char *)srcPtr)[1], ((unsigned char *)srcPtr)[2], 255 }; break;
+        case PIXELFORMAT_UNCOMPRESSED_R8G8B8A8:
+        {
+            color.r = ((unsigned char *)srcPtr)[0];
+            color.g = ((unsigned char *)srcPtr)[1];
+            color.b = ((unsigned char *)srcPtr)[2];
+            color.a = ((unsigned char *)srcPtr)[3];
+
+        } break;
+        case PIXELFORMAT_UNCOMPRESSED_R8G8B8:
+        {
+            color.r = ((unsigned char *)srcPtr)[0];
+            color.g = ((unsigned char *)srcPtr)[1];
+            color.b = ((unsigned char *)srcPtr)[2];
+            color.a = 255;
+
+        } break;
         case PIXELFORMAT_UNCOMPRESSED_R32:
         {
             // NOTE: Pixel normalized float value is converted to [0..255]
@@ -6195,7 +6238,7 @@ void SetPixelColor(void *dstPtr, Color color, int format)
         } break;
         case PIXELFORMAT_UNCOMPRESSED_R4G4B4A4:
         {
-            // NOTE: Calculate R5G5B5A1 equivalent color
+            // NOTE: Calculate R4G4B4A4 equivalent color
             Vector4 coln = { (float)color.r/255.0f, (float)color.g/255.0f, (float)color.b/255.0f, (float)color.a/255.0f };
 
             unsigned char r = (unsigned char)(round(coln.x*15.0f));
@@ -6219,6 +6262,64 @@ void SetPixelColor(void *dstPtr, Color color, int format)
             ((unsigned char *)dstPtr)[1] = color.g;
             ((unsigned char *)dstPtr)[2] = color.b;
             ((unsigned char *)dstPtr)[3] = color.a;
+
+        } break;
+        case PIXELFORMAT_UNCOMPRESSED_R32:
+        {
+            // NOTE: Normalize color to float value [0.0f..1.0f]
+            Vector4 coln = { (float)color.r/255.0f, (float)color.g/255.0f, (float)color.b/255.0f, (float)color.a/255.0f };
+
+            ((float *)dstPtr)[0] = coln.x;
+
+        } break;
+        case PIXELFORMAT_UNCOMPRESSED_R32G32B32:
+        {
+            // NOTE: Normalize color to float value [0.0f..1.0f]
+            Vector4 coln = { (float)color.r/255.0f, (float)color.g/255.0f, (float)color.b/255.0f, (float)color.a/255.0f };
+
+            ((float *)dstPtr)[0] = coln.x;
+            ((float *)dstPtr)[1] = coln.y;
+            ((float *)dstPtr)[2] = coln.z;
+
+        } break;
+        case PIXELFORMAT_UNCOMPRESSED_R32G32B32A32:
+        {
+            // NOTE: Normalize color to float value [0.0f..1.0f]
+            Vector4 coln = { (float)color.r/255.0f, (float)color.g/255.0f, (float)color.b/255.0f, (float)color.a/255.0f };
+
+            ((float *)dstPtr)[0] = coln.x;
+            ((float *)dstPtr)[1] = coln.y;
+            ((float *)dstPtr)[2] = coln.z;
+            ((float *)dstPtr)[3] = coln.w;
+
+        } break;
+        case PIXELFORMAT_UNCOMPRESSED_R16:
+        {
+            // NOTE: Normalize color to float value [0.0f..1.0f]
+            Vector4 coln = { (float)color.r/255.0f, (float)color.g/255.0f, (float)color.b/255.0f, (float)color.a/255.0f };
+
+            ((unsigned short *)dstPtr)[0] = FloatToHalf(coln.x);
+
+        } break;
+        case PIXELFORMAT_UNCOMPRESSED_R16G16B16:
+        {
+            // NOTE: Normalize color to float value [0.0f..1.0f]
+            Vector4 coln = { (float)color.r/255.0f, (float)color.g/255.0f, (float)color.b/255.0f, (float)color.a/255.0f };
+
+            ((unsigned short *)dstPtr)[0] = FloatToHalf(coln.x);
+            ((unsigned short *)dstPtr)[1] = FloatToHalf(coln.y);
+            ((unsigned short *)dstPtr)[2] = FloatToHalf(coln.z);
+
+        } break;
+        case PIXELFORMAT_UNCOMPRESSED_R16G16B16A16:
+        {
+            // NOTE: Normalize color to float value [0.0f..1.0f]
+            Vector4 coln = { (float)color.r/255.0f, (float)color.g/255.0f, (float)color.b/255.0f, (float)color.a/255.0f };
+
+            ((unsigned short *)dstPtr)[0] = FloatToHalf(coln.x);
+            ((unsigned short *)dstPtr)[1] = FloatToHalf(coln.y);
+            ((unsigned short *)dstPtr)[2] = FloatToHalf(coln.z);
+            ((unsigned short *)dstPtr)[3] = FloatToHalf(coln.w);
 
         } break;
         default: break;

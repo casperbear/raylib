@@ -22,6 +22,12 @@ To see everything the fork changes: `git diff upstream/master master -- src`.
    (gitignored; the human's .sln build uses `projects\VS2022\build`). Runtime: /MT (LIBCMT), as before.
 4. `projects\VS2022\raylib\raylib.vcxproj` defines `GRAPHICS_API_OPENGL_43` in every configuration (fork, 2026-10-27;
    upstream: `_33`): keep it if upstream touches those lines. MixMage's own project defines it too.
+5. When asked for memory checks of the changed functions (2026-12-22): read them, then run them. The Debug|x64
+   configuration builds raylib.lib with the debug CRT DLL (/MDd, no RuntimeLibrary set: the default), so a probe DLL built
+   /MDd /D_DEBUG that links it shares raylib's debug heap: `_CrtCheckMemory` after each call (writes past a block), a
+   `_CrtMemCheckpoint` / `_CrtMemDifference` pair around a test (leaks), `_CrtSetReportHook2` to log CRT reports instead of
+   modal assert dialogs. Reads out of bounds stay invisible to it; compare results with a reference instead (an over-read
+   blur gave wrong averages). `InitWindow` with `FLAG_WINDOW_HIDDEN` works inside such a DLL (window cycle leak check).
 
 ## Fork-only API (texture arrays and mipmap control)
 
@@ -138,3 +144,25 @@ Left unfixed in the fork; recheck after each merge whether MixMage now uses the 
   the human's PRs #6484 and #6486 (both merged 2026-12-15). Not a bug but to know: since d3d7e899 it draws mipmap level 0
   only (upstream commented the mipmap step out), so regenerate mipmaps after drawing into an image that has them.
 - rltexgpu ASTC 8x8 / PVRTC small levels: see rltexgpu under "Fork changes inside upstream functions / settings".
+- `ImageDrawPixel` blends since upstream c4f52c66 (2026-12-21): alpha 0 draws nothing, alpha 1-254 blends over the pixel
+  (`ColorAlphaBlend`). `ImageClearBackground` and `ImageDrawRectangleRec` (so `ImageDrawRectangle` / `V` / `Lines` and
+  `ImageDrawCircle`'s rows) draw only their first pixel through it and copy that pixel: with alpha 0 they fill with the
+  colour already at the first pixel (`ImageClearBackground(&img, BLANK)` no longer clears), with alpha 1-254 with that one
+  pixel's blend. Probe, 2026-12-22. MixMage calls `ImageDrawRectangle` with alpha 255 only (gen.cpp, maze maps): unaffected.
+  `ImageDrawPixel` itself is memory-safe on every format, compressed ones included (the pixel pointer lands past the data
+  there but nothing reads it). `ImageClearBackground` and `ImageDrawRectangleRec` are not (older than c4f52c66): they have no
+  compressed-format check and copy `GetPixelDataSize(1, 1, format)` = one whole 4x4 block per pixel, so an 8x8 DXT1 image
+  (32 bytes) got 480 bytes written past its end, DXT5 / BPTC (64 bytes) 960 (probe, 2026-12-22). MixMage draws only into
+  R8G8B8A8 images. Also `ImageDrawCircle`'s rows overlap (r 64: 1,261 of its 12,857 pixels drawn 2-8 times; replicated loop):
+  harmless while rectangles overwrote, a semi-transparent circle gets denser bands once they blend per pixel.
+  `ImageDrawCircleLines` draws its axis and 45-degree pixels twice.
+- `ImageBlurGaussian`: a negative blurSize still reads out of bounds (bb2c3a0d, #6501, fixed blurSize >= a side only).
+- `ImageResizeCanvas`, `ImageResize`, `ImageCrop` replace the data with level 0 only but keep `mipmaps` > 1, so a later
+  `ImageCopy` / `LoadTextureFromImage` reads past the buffer. `ImageResizeCanvas` to the same size ignores the offset
+  (returns early). MixMage calls none of them (2026-12-22); the fork's `ImageMipmapsEx` reads one level of its copies.
+- `CloseWindow` unloads the default font and rlgl only when `CORE.Window.ready` (cb6e3764, #6493, for Android). With GLFW
+  (MixMage) ready is set only when InitPlatform succeeds, so the guard is exact; a second `CloseWindow` now does nothing
+  harmful (CORE is cleared), where it used to free RLGL's default batch again (use after free, double free). Elsewhere:
+  rcore_web_emscripten.c returns 0 when WebGL context creation fails (ready false), so InitWindow loads the font and rlgl
+  and CloseWindow no longer frees them (a leak); the SDL, RGFW, DRM, web, template platforms can return -1 after setting
+  ready, so CloseWindow still runs rlglClose without rlglInit (as before).

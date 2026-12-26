@@ -654,6 +654,7 @@ MODELS = \
     models/models_animation_blend_custom \
     models/models_animation_blending \
     models/models_animation_gpu_skinning \
+    models/models_animation_interpolation \
     models/models_animation_timing \
     models/models_basic_voxel \
     models/models_billboard_rendering \
@@ -697,6 +698,7 @@ SHADERS = \
     shaders/shaders_eratosthenes_sieve \
     shaders/shaders_fog_rendering \
     shaders/shaders_game_of_life \
+    shaders/shaders_gerstner_waves \
     shaders/shaders_hot_reloading \
     shaders/shaders_hybrid_rendering \
     shaders/shaders_julia_set \
@@ -1042,9 +1044,7 @@ textures/textures_background_scrolling: textures/textures_background_scrolling.c
     --preload-file textures/resources/cyberpunk_street_foreground.png@resources/cyberpunk_street_foreground.png
 
 textures/textures_blend_modes: textures/textures_blend_modes.c
-	$(CC) -o $@$(EXT) $< $(CFLAGS) $(INCLUDE_PATHS) $(LDFLAGS) $(LDLIBS) -D$(PLATFORM) \
-    --preload-file textures/resources/cyberpunk_street_background.png@resources/cyberpunk_street_background.png \
-    --preload-file textures/resources/cyberpunk_street_foreground.png@resources/cyberpunk_street_foreground.png
+	$(CC) -o $@$(EXT) $< $(CFLAGS) $(INCLUDE_PATHS) $(LDFLAGS) $(LDLIBS) -D$(PLATFORM)
 
 textures/textures_bunnymark: textures/textures_bunnymark.c
 	$(CC) -o $@$(EXT) $< $(CFLAGS) $(INCLUDE_PATHS) $(LDFLAGS) $(LDLIBS) -D$(PLATFORM) \
@@ -1265,6 +1265,10 @@ models/models_animation_gpu_skinning: models/models_animation_gpu_skinning.c
     --preload-file models/resources/shaders/glsl100/skinning.vs@resources/shaders/glsl100/skinning.vs \
     --preload-file models/resources/shaders/glsl100/skinning.fs@resources/shaders/glsl100/skinning.fs
 
+models/models_animation_interpolation: models/models_animation_interpolation.c
+	$(CC) -o $@$(EXT) $< $(CFLAGS) $(INCLUDE_PATHS) $(LDFLAGS) $(LDLIBS) -D$(PLATFORM) \
+    --preload-file models/resources/models/gltf/paper_plane.glb@resources/models/gltf/paper_plane.glb
+
 models/models_animation_timing: models/models_animation_timing.c
 	$(CC) -o $@$(EXT) $< $(CFLAGS) $(INCLUDE_PATHS) $(LDFLAGS) $(LDLIBS) -D$(PLATFORM) \
     --preload-file models/resources/models/gltf/robot.glb@resources/models/gltf/robot.glb
@@ -1477,6 +1481,11 @@ shaders/shaders_game_of_life: shaders/shaders_game_of_life.c
     --preload-file shaders/resources/game_of_life/puffer_train.png@resources/game_of_life/puffer_train.png \
     --preload-file shaders/resources/game_of_life/glider_gun.png@resources/game_of_life/glider_gun.png \
     --preload-file shaders/resources/game_of_life/breeder.png@resources/game_of_life/breeder.png
+
+shaders/shaders_gerstner_waves: shaders/shaders_gerstner_waves.c
+	$(CC) -o $@$(EXT) $< $(CFLAGS) $(INCLUDE_PATHS) $(LDFLAGS) $(LDLIBS) -D$(PLATFORM) \
+    --preload-file shaders/resources/shaders/glsl100/lighting.vs@resources/shaders/glsl100/lighting.vs \
+    --preload-file shaders/resources/shaders/glsl100/gerstner.fs@resources/shaders/glsl100/gerstner.fs
 
 shaders/shaders_hot_reloading: shaders/shaders_hot_reloading.c
 	$(CC) -o $@$(EXT) $< $(CFLAGS) $(INCLUDE_PATHS) $(LDFLAGS) $(LDLIBS) -D$(PLATFORM) \

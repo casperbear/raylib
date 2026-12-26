@@ -317,7 +317,7 @@ typedef struct CoreData {
         Size screenMax;                     // Screen maximum width and height (for resizable window)
         Matrix screenScale;                 // Matrix to scale screen (framebuffer rendering)
 
-        char **dropFilepaths;               // Store dropped files paths pointers (provided by GLFW)
+        char **dropFilepaths;               // Store dropped files paths pointers (internally stored by platform backend)
         unsigned int dropFileCount;         // Count dropped files strings
     } Window;
     struct {
@@ -569,7 +569,6 @@ const char *TextFormat(const char *text, ...); // Formatting of text with variab
 //const char *GetMonitorName(int monitor)
 
 // Clipboard interaction support
-// NOTE: Only working on SDL3, GLFW (Windows) and RGFW (Windows)
 // WARNING: It requires support for some additional flags:
 //  - SUPPORT_MODULE_RTEXTURES
 //  - SUPPORT_FILEFORMAT_BMP (Windows clipboard)
@@ -3835,7 +3834,7 @@ void StopAutomationEventRecording(void)
 void PlayAutomationEvent(AutomationEvent event)
 {
 #if SUPPORT_AUTOMATION_EVENTS
-    // WARNING: When should event be played? After/before/replace PollInputEvents()? -> Up to the user!
+    // WARNING: When should event be played? After/before/replace PollInputEvents()?
 
     if (!automationEventRecording)
     {
@@ -3884,7 +3883,7 @@ void PlayAutomationEvent(AutomationEvent event)
                 CORE.Input.Gamepad.axisState[event.params[0]][event.params[1]] = ((float)event.params[2]/32768.0f);
             } break;
     #if SUPPORT_GESTURES_SYSTEM
-            case INPUT_GESTURE: GESTURES.current = event.params[0]; break;     // param[0]: gesture (enum Gesture) -> rgestures.h: GESTURES.current
+            case INPUT_GESTURE: GESTURES.current = event.params[0]; break;     // param[0]: gesture (enum Gesture), rgestures.h: GESTURES.current
     #endif
             // Window event
             case WINDOW_CLOSE: CORE.Window.shouldClose = true; break;

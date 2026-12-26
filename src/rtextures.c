@@ -670,6 +670,7 @@ bool ExportImage(Image image, const char *fileName)
     else if (image.format == PIXELFORMAT_UNCOMPRESSED_R8G8B8A8) channels = 4;
     else
     {
+        // Pixel formats: R5G6B5, R5G5B5A1, R4G4B4A4, 16bpc, 32bpc
         // NOTE: Getting Color array as RGBA unsigned char values
         imgData = (unsigned char *)LoadImageColors(image);
         allocatedData = true;
@@ -710,8 +711,13 @@ bool ExportImage(Image image, const char *fileName)
             desc.height = image.height;
             desc.channels = channels;
             desc.colorspace = QOI_SRGB;
+            
+            int qoiDataSize = 0;
+            void *qoiData = qoi_encode(imgData, &desc, &qoiDataSize);
 
-            result = qoi_write(fileName, imgData, &desc);
+            result = SaveFileData(fileName, qoiData, qoiDataSize);
+            
+            RL_FREE(qoiData);
         }
     }
 #endif
@@ -737,7 +743,12 @@ bool ExportImage(Image image, const char *fileName)
 #if SUPPORT_FILEFORMAT_KTX
     else if (IsFileExtension(fileName, ".ktx"))
     {
-        result = rl_save_ktx(fileName, image.data, image.width, image.height, image.format, image.mipmaps);
+        int ktxFileDataSize = 0;
+        unsigned char *ktxFileData = rl_save_ktx_to_memory(image.data, image.width, image.height, image.format, image.mipmaps, &ktxFileDataSize);
+        
+        result = SaveFileData(fileName, ktxFileData, ktxFileDataSize);
+
+        RL_FREE(ktxFileData);
     }
 #endif
     else if (IsFileExtension(fileName, ".raw"))
@@ -1605,8 +1616,7 @@ Image ImageTextEx(Font font, const char *text, float fontSize, float spacing, Co
                     rec, (Vector2){ 0 }, 0.0f, tint);
             }
 
-            if (font.glyphs[index].advanceX == 0) textOffsetX += (int)(font.recs[index].width + spacing);
-            else textOffsetX += font.glyphs[index].advanceX + (int)spacing;
+            textOffsetX += font.glyphs[index].advanceX + (int)spacing;
         }
 
         i += codepointByteCount;   // Move text bytes counter to next codepoint
@@ -1974,7 +1984,7 @@ void ImageToPOT(Image *image, Color fill)
 }
 
 // Crop image depending on alpha value
-// NOTE: Threshold is defined as a percentage: 0.0f -> 1.0f
+// NOTE: Threshold is defined as a percentage: 0.0f to 1.0f
 void ImageAlphaCrop(Image *image, float threshold)
 {
     // Security check to avoid program crash
@@ -3286,7 +3296,7 @@ void UnloadImagePalette(Color *colors)
 }
 
 // Get image alpha border rectangle
-// NOTE: Threshold is defined as a percentage: 0.0f -> 1.0f
+// NOTE: Threshold is defined as a percentage: 0.0f to 1.0f
 Rectangle GetImageAlphaBorder(Image image, float threshold)
 {
     Rectangle crop = { 0 };

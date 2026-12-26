@@ -28,6 +28,11 @@ To see everything the fork changes: `git diff upstream/master master -- src`.
    `_CrtMemCheckpoint` / `_CrtMemDifference` pair around a test (leaks), `_CrtSetReportHook2` to log CRT reports instead of
    modal assert dialogs. Reads out of bounds stay invisible to it; compare results with a reference instead (an over-read
    blur gave wrong averages). `InitWindow` with `FLAG_WINDOW_HIDDEN` works inside such a DLL (window cycle leak check).
+   Code that raylib.lib does not contain (2026-12-26): compile the src modules straight into the probe DLL with `cl /MDd
+   /D_DEBUG` and the defines wanted (`/DSUPPORT_FILEFORMAT_KTX=1`, `BDF`; `/DPLATFORM_DESKTOP_WIN32` without rglfw.c, plus
+   shell32.lib), from a scratch copy of src when a fix or instrumentation is needed (an index check macro around
+   `cgltf_accessor_read_float` caught no over-read). A drop reaches the Win32 backend as `SendMessageW(hwnd, WM_DROPFILES,
+   hGlobal)` with a `GlobalAlloc`'d `DROPFILES` (fWide), in a .c file of its own (windows.h clashes with raylib.h).
 
 ## Fork-only API (texture arrays and mipmap control)
 
@@ -87,6 +92,8 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
   (a `previousIndex` per line adds the pair amount before each glyph, reset at '\n'), `ImageTextEx` (rtextures.c, via
   `GetGlyphKerning`, must stay in step with `MeasureTextEx`, which sizes its image). After an upstream merge, check
   these functions for upstream changes and for new text loops over `advanceX` that should kern too.
+  Since upstream 674ccf6f (#6514, merged 2026-12-26) they add `advanceX` as is (a glyph with 0 advances 0); the default font
+  and image fonts now store their glyph widths there, so their text keeps its width (probe: identical).
 - `LoadFontData` (rtext.c): glyph `advanceX` rounded to the nearest pixel (`+ 0.5f`, both branches) instead of upstream's
   truncation (2026-10-08; upstream master still truncates). Measured on a 44-character pangram: truncation made it 18-30
   px narrower than the exact sum (7-12% at sizes 16-20), rounding within +-5 px.
@@ -166,3 +173,15 @@ Left unfixed in the fork; recheck after each merge whether MixMage now uses the 
   rcore_web_emscripten.c returns 0 when WebGL context creation fails (ready false), so InitWindow loads the font and rlgl
   and CloseWindow no longer frees them (a leak); the SDL, RGFW, DRM, web, template platforms can return -1 after setting
   ready, so CloseWindow still runs rlglClose without rlglInit (as before).
+- KTX (rltexgpu.h): `rl_save_ktx_to_memory` returns its buffer unwritten (uninitialized heap) for a format without a GL
+  format, as the old rl_save_ktx wrote it to the file; LoadImage of an uncompressed .ktx gives format 0
+  (rl_load_ktx_from_memory knows only ETC1 / ETC2: its own TODO), the data is right. The `ExportWave` .qoa leak (03cf502f)
+  and KTX export not compiling (887c2016 / 1f94fa8d), both from 2026-12-22, were fixed by the human's #6526 (merged
+  2026-12-26; probe: no leak, a KTX mip chain round-trips byte for byte).
+- `WM_DROPFILES` (rcore_desktop_win32.c, PLATFORM_DESKTOP_WIN32 only, upstream 13618e9b, 2026-12-26; MixMage uses GLFW):
+  each path is converted to UTF-8 with its full length as the output size into a `MAX_FILEPATH_LENGTH` (260) byte block,
+  a heap overflow for any path above 260 UTF-8 bytes, e.g. 130+ Cyrillic (2 bytes each) or 87+ CJK characters, far below
+  MAX_PATH (probe: a 200-character Cyrillic path wrote 382 bytes, debug heap "after Normal block"). The GLFW callback
+  truncates with snprintf. Shared with GLFW (API shape, not new): a new drop frees the previous list, which
+  `LoadDroppedFiles` hands out as is, so a list kept across frames dangles (its UnloadDroppedFiles = double free), and
+  a list never unloaded is not freed by CloseWindow.

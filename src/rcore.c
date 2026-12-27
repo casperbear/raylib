@@ -2045,6 +2045,9 @@ bool SaveFileData(const char *fileName, const void *data, int dataSize)
 
     if (fileName != NULL)
     {
+        // Check if directory exist and create it if required
+        if (!DirectoryExists(GetDirectoryPath(fileName))) MakeDirectory(GetDirectoryPath(fileName));
+        
         if (saveFileData != NULL) return saveFileData(fileName, data, dataSize);
 
         FILE *file = fopen(fileName, "wb");
@@ -2186,6 +2189,9 @@ bool SaveFileText(const char *fileName, const char *text)
 
     if (fileName != NULL)
     {
+        // Check if directory exist and create it if required
+        if (!DirectoryExists(GetDirectoryPath(fileName))) MakeDirectory(GetDirectoryPath(fileName));
+        
         if (saveFileText != NULL) return saveFileText(fileName, text);
 
         FILE *file = fopen(fileName, "wt");

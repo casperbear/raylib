@@ -12,7 +12,8 @@
 *       #define SUPPORT_FILEFORMAT_JPG      0
 *       #define SUPPORT_FILEFORMAT_GIF      1
 *       #define SUPPORT_FILEFORMAT_QOI      1
-*       #define SUPPORT_FILEFORMAT_PEP      1
+*       #define SUPPORT_FILEFORMAT_BNG      0
+*       #define SUPPORT_FILEFORMAT_PEP      0
 *       #define SUPPORT_FILEFORMAT_PSD      0
 *       #define SUPPORT_FILEFORMAT_HDR      0
 *       #define SUPPORT_FILEFORMAT_PIC      0
@@ -189,6 +190,10 @@
     #if defined(_MSC_VER)
         #pragma warning(pop)            // Disable MSVC warning suppression
     #endif
+#endif
+
+#if SUPPORT_FILEFORMAT_BNG
+    #include "external/bng_fast.h"
 #endif
 
 #if SUPPORT_FILEFORMAT_PEP
@@ -419,7 +424,6 @@ Image LoadImageAnimFromMemory(const char *fileType, const unsigned char *fileDat
 }
 
 // Load image from memory buffer, fileType refers to extension: i.e. ".png"
-// WARNING: File extension must be provided in lower-case
 Image LoadImageFromMemory(const char *fileType, const unsigned char *fileData, int dataSize)
 {
     Image image = { 0 };
@@ -460,20 +464,17 @@ Image LoadImageFromMemory(const char *fileType, const unsigned char *fileData, i
 #if defined(STBI_REQUIRED)
         // NOTE: Using stb_image to load images (Supports multiple image formats)
 
-        if (fileData != NULL)
+        int comp = 0;
+        image.data = stbi_load_from_memory(fileData, dataSize, &image.width, &image.height, &comp, 0);
+
+        if (image.data != NULL)
         {
-            int comp = 0;
-            image.data = stbi_load_from_memory(fileData, dataSize, &image.width, &image.height, &comp, 0);
+            image.mipmaps = 1;
 
-            if (image.data != NULL)
-            {
-                image.mipmaps = 1;
-
-                if (comp == 1) image.format = PIXELFORMAT_UNCOMPRESSED_GRAYSCALE;
-                else if (comp == 2) image.format = PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA;
-                else if (comp == 3) image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8;
-                else if (comp == 4) image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
-            }
+            if (comp == 1) image.format = PIXELFORMAT_UNCOMPRESSED_GRAYSCALE;
+            else if (comp == 2) image.format = PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA;
+            else if (comp == 3) image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8;
+            else if (comp == 4) image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
         }
 #endif
     }
@@ -481,22 +482,19 @@ Image LoadImageFromMemory(const char *fileType, const unsigned char *fileData, i
     else if ((strcmp(fileType, ".hdr") == 0) || (strcmp(fileType, ".HDR") == 0))
     {
 #if defined(STBI_REQUIRED)
-        if (fileData != NULL)
+        int comp = 0;
+        image.data = stbi_loadf_from_memory(fileData, dataSize, &image.width, &image.height, &comp, 0);
+
+        image.mipmaps = 1;
+
+        if (comp == 1) image.format = PIXELFORMAT_UNCOMPRESSED_R32;
+        else if (comp == 3) image.format = PIXELFORMAT_UNCOMPRESSED_R32G32B32;
+        else if (comp == 4) image.format = PIXELFORMAT_UNCOMPRESSED_R32G32B32A32;
+        else
         {
-            int comp = 0;
-            image.data = stbi_loadf_from_memory(fileData, dataSize, &image.width, &image.height, &comp, 0);
-
-            image.mipmaps = 1;
-
-            if (comp == 1) image.format = PIXELFORMAT_UNCOMPRESSED_R32;
-            else if (comp == 3) image.format = PIXELFORMAT_UNCOMPRESSED_R32G32B32;
-            else if (comp == 4) image.format = PIXELFORMAT_UNCOMPRESSED_R32G32B32A32;
-            else
-            {
-                TRACELOG(LOG_WARNING, "IMAGE: HDR file format not supported");
-                UnloadImage(image);
-                image = (Image){ 0 };
-            }
+            TRACELOG(LOG_WARNING, "IMAGE: HDR file format not supported");
+            UnloadImage(image);
+            image = (Image){ 0 };
         }
 #endif
     }
@@ -504,39 +502,72 @@ Image LoadImageFromMemory(const char *fileType, const unsigned char *fileData, i
 #if SUPPORT_FILEFORMAT_QOI
     else if ((strcmp(fileType, ".qoi") == 0) || (strcmp(fileType, ".QOI") == 0))
     {
-        if (fileData != NULL)
+        qoi_desc desc = { 0 };
+        image.data = qoi_decode(fileData, dataSize, &desc, 0);   // NOTE: Using channels from file data
+        image.width = desc.width;
+        image.height = desc.height;
+        image.format = (desc.channels == 4)? PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 : PIXELFORMAT_UNCOMPRESSED_R8G8B8;
+        image.mipmaps = 1;
+    }
+#endif
+#if SUPPORT_FILEFORMAT_BNG
+    else if ((strcmp(fileType, ".bng") == 0) || (strcmp(fileType, ".BNG") == 0))
+    {
+        int width = 0;
+        int height = 0;
+
+        // Read BNG file data header info, make sure it's valid
+        if (bng_info(fileData, dataSize, &width, &height))
         {
-            qoi_desc desc = { 0 };
-            image.data = qoi_decode(fileData, dataSize, &desc, 0);   // NOTE: Using channels from file data
-            image.width = desc.width;
-            image.height = desc.height;
-            image.format = (desc.channels == 4)? PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 : PIXELFORMAT_UNCOMPRESSED_R8G8B8;
-            image.mipmaps = 1;
+            unsigned int pixelSizeCap = width*height*4;
+            unsigned int scratchSize = bng_decode_scratch(width, height);
+
+            image.data = RL_CALLOC(pixelSizeCap, 1);
+            void *scratch = RL_CALLOC(scratchSize, 1);
+
+            int success = bng_decode(fileData, dataSize, image.data, width*4, pixelSizeCap, scratch, scratchSize);
+            
+            if (success == 1)
+            {
+                // BNG image data is retrieved as BGRA, channels need to be swapped to RGBA
+                unsigned int pixelCount = width*height;
+                for (unsigned int i = 0; i < pixelCount; i++)
+                {
+                    unsigned char r = ((unsigned char *)image.data)[i*4 + 0];
+                    ((unsigned char *)image.data)[i*4 + 0] = ((unsigned char *)image.data)[i*4 + 2];
+                    ((unsigned char *)image.data)[i*4 + 2] = r;
+                }
+                
+                image.width = width;
+                image.height = height;
+                image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+                image.mipmaps = 1;
+            }
+            
+            RL_FREE(scratch);
         }
+        else TRACELOG(LOG_WARNING, "IMAGE: BNG file info can not be retrieved or not a valid file");
     }
 #endif
 #if SUPPORT_FILEFORMAT_PEP
     else if ((strcmp(fileType, ".pep") == 0) || (strcmp(fileType, ".PEP") == 0))
     {
-        if (fileData != NULL)
-        {
-            // Deserialize file data into pep structure
-            pep p = pep_deserialize(fileData, dataSize);
+        // Deserialize file data into pep structure
+        pep p = pep_deserialize(fileData, dataSize);
 
-            // Decompress pep data for image struct
-            // Decompression options:
-            //  - First color transparent, 3rd parameter: 1
-            //  - Premultiply alpha on loading, 4th parameter: 1
-            unsigned int *pepData = pep_decompress(&p, pep_rgba, 1, 1);
+        // Decompress pep data for image struct
+        // Decompression options:
+        //  - First color transparent, 3rd parameter: 1
+        //  - Premultiply alpha on loading, 4th parameter: 1
+        unsigned int *pepData = pep_decompress(&p, pep_rgba, 1, 1);
 
-            image.data = pepData;
-            image.width = p.width;
-            image.height = p.height;
-            image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
-            image.mipmaps = 1;
+        image.data = pepData;
+        image.width = p.width;
+        image.height = p.height;
+        image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+        image.mipmaps = 1;
 
-            pep_free(&p);
-        }
+        pep_free(&p);
     }
 #endif
 #if SUPPORT_FILEFORMAT_DDS
@@ -719,6 +750,38 @@ bool ExportImage(Image image, const char *fileName)
             
             RL_FREE(qoiData);
         }
+    }
+#endif
+#if SUPPORT_FILEFORMAT_BNG
+    else if (IsFileExtension(fileName, ".bng"))
+    {
+        // Allocate BNG output data and scratch buffers
+        unsigned int bngSizeCap = BNG_MAX_ENCODED(image.width, image.height);
+        unsigned int scratchSize = bng_encode_scratch(image.width, image.height);
+
+        unsigned char *bngData = (unsigned char *)RL_CALLOC(bngSizeCap, 1);
+        void *scratch = RL_CALLOC(scratchSize, 1);
+        
+        // BNG expects image input data as BGRA 32bit, input image data requires processing
+        Image imCopy = ImageCopy(image);
+        ImageFormat(&imCopy, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        
+        // Convert RGBA image data to BGRA swapping channels
+        unsigned int pixelCount = imCopy.width*imCopy.height;
+        for (unsigned int i = 0; i < pixelCount; i++)
+        {
+            unsigned char r = ((unsigned char *)imCopy.data)[i*4 + 0];
+            ((unsigned char *)imCopy.data)[i*4 + 0] = ((unsigned char *)imCopy.data)[i*4 + 2];
+            ((unsigned char *)imCopy.data)[i*4 + 2] = r;
+        }
+        
+        unsigned int bngDataSize = bng_encode(imCopy.data, imCopy.width, imCopy.height, imCopy.width*4, bngData, bngSizeCap, scratch, scratchSize);
+        
+        if (bngDataSize > 0) result = SaveFileData(fileName, bngData, bngDataSize);
+        
+        UnloadImage(imCopy);
+        RL_FREE(bngData);
+        RL_FREE(scratch);
     }
 #endif
 #if SUPPORT_FILEFORMAT_PEP
@@ -3474,7 +3537,7 @@ void ImageClearBackground(Image *dst, Color color)
     if ((dst->data == NULL) || (dst->width == 0) || (dst->height == 0)) return;
 
     // Fill in first pixel based on image format
-    ImageDrawPixel(dst, 0, 0, color);
+    SetPixelColor(dst->data, color, dst->format);
 
     unsigned char *pSrcPixel = (unsigned char *)dst->data;
     int bytesPerPixel = GetPixelDataSize(1, 1, dst->format);

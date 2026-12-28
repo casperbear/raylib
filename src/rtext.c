@@ -1434,7 +1434,8 @@ Vector2 MeasureTextEx(Font font, const char *text, float fontSize, float spacing
 
     if (tempTextWidth < textWidth) tempTextWidth = textWidth;
 
-    textSize.x = tempTextWidth*scaleFactor + (float)((tempByteCounter - 1)*spacing);
+    textSize.x = tempTextWidth*scaleFactor;
+    if (tempByteCounter > 1) textSize.x += (tempByteCounter - 1)*spacing;
     textSize.y = textHeight;
 
     return textSize;
@@ -1496,7 +1497,8 @@ Vector2 MeasureTextCodepoints(Font font, const int *codepoints, int length, floa
 
     if (tempTextWidth < textWidth) tempTextWidth = textWidth;
 
-    textSize.x = tempTextWidth*scaleFactor + (float)((tempGlyphCounter - 1)*spacing);
+    textSize.x = tempTextWidth*scaleFactor;
+    if (tempGlyphCounter > 1) textSize.x += (tempGlyphCounter - 1)*spacing;
     textSize.y = textHeight;
 
     return textSize;

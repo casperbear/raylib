@@ -114,11 +114,15 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
   raw frames, but a Wave's sampleSize means u8 / s16 / f32 to `LoadSoundFromWave`, `WaveFormat` and `LoadWaveSamples`:
   24 / 32-bit integer PCM and 64-bit float became noise (24-bit over-read its buffer), A-law / mu-law / ADPCM were never
   decoded. The fork reads raw frames only for 8 / 16-bit PCM and 32-bit float (by `translatedFormatTag`) and has dr_wav
-  convert the rest: to f32 above 16 bits, else to s16. Streamed music (`LoadMusicStream`, `LoadMusicStreamFromMemory`):
-  `UpdateMusicStream` reads WAV only as s16 or f32, so sampleSize = f32 above 24 bits, else s16 (upstream: the file's size,
-  24 -> 16; 8-bit, A-law and mu-law streamed noise, ADPCM silence, 64-bit float corrupted the heap). Checked with a probe
-  DLL (all of those encodings, mono and 24-bit stereo; ADPCM bit-exact against its encoder; 2026-12-03 also streamed,
-  heard through an audio stream processor). Proposed upstream in #6463, not merged.
+  convert the rest: to f32 above 16 bits, else to s16. Checked with a probe DLL (all of those encodings, mono and 24-bit
+  stereo; ADPCM bit-exact against its encoder). Proposed upstream in #6463 (closed unmerged 2026-12-04).
+  Streamed music (`LoadMusicStream`, `LoadMusicStreamFromMemory`) is upstream's code again since the 2026-12-29 merge:
+  #6535 (+ 7148e03d, a588e40e) sets a WAV stream's sampleSize to 32 for 32-bit files (PCM or float), else 16, and a FLAC
+  stream's always to 16, matching what `UpdateMusicStream` decodes (before: the file's size, 24 -> 16; 8-bit, A-law, mu-law
+  streamed noise, ADPCM silence, 64-bit float corrupted the heap). The fork had the same fix with f32 above 24 bits (heard
+  right through an audio stream processor, 2026-12-03); the merge took upstream's lines in the conflict (human), so a
+  64-bit float WAV now streams as s16. Not a bug to track (human): MixMage will not use 24 / 32 / 64-bit audio, and if it
+  does, by accident, not for hi-fi; 24 -> 16 is upstream's decision, 64-bit float WAV is not supported everywhere.
 - `DrawMesh`, `DrawMeshInstanced` (rmodels.c): bind a material map with `slices > 0` as a texture array.
   Convention: per-vertex slice in `texcoords2.x` (DrawMesh), per-instance slice in `transforms[i].m3` (DrawMeshInstanced).
 - `CameraMoveToTarget` (rcamera.h): early return when `delta == 0`.

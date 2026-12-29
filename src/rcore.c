@@ -107,13 +107,14 @@
 #include <stdio.h>                  // Required for: FILE, fopen(), fseek(), ftell(), fread(), fwrite(), fprintf(), vprintf(), fclose(), sprintf() [Used in OpenURL()]
 #include <string.h>                 // Required for: strlen(), strcmp(), strrchr(), memset(), memcpy(), strcat()
 #include <stdarg.h>                 // Required for: va_list, va_start(), va_end() [Used in TraceLog()]
-
-#ifndef PICO_RP2350
-#include <time.h>                   // Required for: time() [Used in InitTimer()]
-#else
-#include "pico/rand.h"              // Pico doesn't implement time, and will implement its own hardware timer elsewhere.  However, we need something to get a random seed from...
-#endif
 #include <math.h>                   // Required for: tan() [Used in BeginMode3D()], atan2f() [Used in LoadVrStereoConfig()]
+
+// TODO: This platform-specific code shouldn't be here
+#if !defined(PICO_RP2350)
+    #include <time.h>               // Required for: time() [Used in InitTimer()]
+#else
+    #include "pico/rand.h"          // Pico implements its own hardware timer, providing own random lib
+#endif
 
 #if defined(PLATFORM_MEMORY) || defined(PLATFORM_WEB)
     #define SW_GL_FRAMEBUFFER_COPY_BGRA false
@@ -710,12 +711,16 @@ void InitWindow(int width, int height, const char *title)
     #endif
 #endif
 
-    // NOTE: Should be already initialized to 0 but just in case
+    // Initialize required states
+    // NOTE: Some of them should already be 0
     CORE.Time.frameCounter = 0;
     CORE.Window.shouldClose = false;
-
-    // Initialize random seed using available timer source instead of standard time() on embedded platforms
-#ifndef PICO_RP2350
+    CORE.Input.Mouse.cursorOnScreen = true;
+    
+    // Initialize random seed
+    // NOTE: Using time(NULL) or available timer source on embedded platforms
+    // TODO: This platform-specific code shouldn't be here
+#if !defined(PICO_RP2350)
     SetRandomSeed((unsigned int)time(NULL));
 #else
     SetRandomSeed(get_rand_32());

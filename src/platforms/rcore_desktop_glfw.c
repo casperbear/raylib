@@ -1262,7 +1262,7 @@ Image GetClipboardImage(void)
     Image image = { 0 };
 
 #if !SUPPORT_MODULE_RTEXTURES
-    TRACELOG(LOG_WARNING, "Clipboard image requires SUPPORT_MODULE_RTEXTURES to work");
+    TRACELOG(LOG_WARNING, "CLIPBOARD: Image loading requires SUPPORT_MODULE_RTEXTURES");
     return image;
 #endif
 
@@ -1274,7 +1274,7 @@ Image GetClipboardImage(void)
 
     bmpData = (void *)Win32GetClipboardImageData(&width, &height, &dataSize);
 
-    if (bmpData == NULL) TRACELOG(LOG_WARNING, "Clipboard image: Couldn't get clipboard data.");
+    if (bmpData == NULL) TRACELOG(LOG_WARNING, "CLIPBOARD: Image data can not be loaded");
     else
     {
         image = LoadImageFromMemory(".bmp", (const unsigned char *)bmpData, (int)dataSize);
@@ -1320,7 +1320,7 @@ Image GetClipboardImage(void)
         XFree(data);
     }
 #else
-    TRACELOG(LOG_WARNING, "Clipboard image not implemented on target platform");
+    TRACELOG(LOG_WARNING, "CLIPBOARD: Image loading not implemented on target platform");
 #endif
 
     return image;

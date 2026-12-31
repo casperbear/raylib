@@ -33,6 +33,10 @@ To see everything the fork changes: `git diff upstream/master master -- src`.
    shell32.lib), from a scratch copy of src when a fix or instrumentation is needed (an index check macro around
    `cgltf_accessor_read_float` caught no over-read). A drop reaches the Win32 backend as `SendMessageW(hwnd, WM_DROPFILES,
    hGlobal)` with a `GlobalAlloc`'d `DROPFILES` (fWide), in a .c file of its own (windows.h clashes with raylib.h).
+   Over-reads of an input (2026-12-31, `TextIsEqual`): copy it so that its last byte ends a `VirtualAlloc`'d page followed by a
+   `PAGE_NOACCESS` one and call under `__try` / `__except` in that windows.h file (a fault also stops a NULL read from killing
+   the probe; `ExceptionInformation[1]` = the address). GL 1.1's `glGetTexImage` (opengl32.lib, no loader needed) reads back
+   a `GL_TEXTURE_2D_ARRAY` (0x8C1A) in the probe's hidden-window context.
 
 ## Fork-only API (texture arrays and mipmap control)
 
@@ -177,6 +181,11 @@ Left unfixed in the fork; recheck after each merge whether MixMage now uses the 
   c4f52c66): no compressed-format check, and they copy `GetPixelDataSize(1, 1, format)` = one whole 4x4 block per pixel, so
   an 8x8 DXT1 image (32 bytes) got 480 bytes written past its end, DXT5 / BPTC (64 bytes) 960 (probe, 2026-12-22). MixMage
   draws only into R8G8B8A8 images.
+- `LoadImageArray` / `LoadImageArrayFromMemory` / `UnloadImageArray` (rtextures.c, upstream 2b43a22b, 2026-12-30, replacing
+  `LoadImageAnim` / `LoadImageAnimFromMemory`; MixMage calls none): stb_image's GIF loader returns NULL for a GIF that fails
+  after one or more good frames but still sets the frame count (`*z = layers`), so the GIF branch callocs that many images and
+  memcpy's each frame from NULL + offset (probe, 2026-12-31: 184 of 306 truncated copies of scarfy_run.gif, access violation
+  reading 0x0); the old functions never touched the NULL data.
 - `ImageBlurGaussian`: a negative blurSize still reads out of bounds (bb2c3a0d, #6501, fixed blurSize >= a side only).
 - `ImageResizeCanvas`, `ImageResize`, `ImageCrop` replace the data with level 0 only but keep `mipmaps` > 1, so a later
   `ImageCopy` / `LoadTextureFromImage` reads past the buffer. `ImageResizeCanvas` to the same size ignores the offset

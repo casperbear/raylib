@@ -127,6 +127,12 @@ checked against the SDK with a compile-time sizeof / offsetof test (2026-10-11).
   right through an audio stream processor, 2026-12-03); the merge took upstream's lines in the conflict (human), so a
   64-bit float WAV now streams as s16. Not a bug to track (human): MixMage will not use 24 / 32 / 64-bit audio, and if it
   does, by accident, not for hi-fi; 24 -> 16 is upstream's decision, 64-bit float WAV is not supported everywhere.
+- `LoadImageArrayFromMemory` (rtextures.c; upstream 2b43a22b, 2026-12-30, replacing `LoadImageAnim` /
+  `LoadImageAnimFromMemory`; MixMage calls neither it nor `LoadImageArray`): the fork sets the frame count to 0 when stb_image's
+  GIF loader returns NULL (one line after the call). Since stb_image 2.32 (b37bb4e2, 2026-11-14) that loader returns NULL for
+  a GIF that fails after one or more good frames but still sets the frame count (`*z = layers`; 2.30 returned the good frames),
+  and upstream's GIF branch memcpy's each frame from NULL + offset: an access violation reading 0x0. Proposed upstream in #6561
+  (closed unmerged 2027-01-01).
 - `DrawMesh`, `DrawMeshInstanced` (rmodels.c): bind a material map with `slices > 0` as a texture array.
   Convention: per-vertex slice in `texcoords2.x` (DrawMesh), per-instance slice in `transforms[i].m3` (DrawMeshInstanced).
 - `CameraMoveToTarget` (rcamera.h): early return when `delta == 0`.
@@ -181,11 +187,6 @@ Left unfixed in the fork; recheck after each merge whether MixMage now uses the 
   c4f52c66): no compressed-format check, and they copy `GetPixelDataSize(1, 1, format)` = one whole 4x4 block per pixel, so
   an 8x8 DXT1 image (32 bytes) got 480 bytes written past its end, DXT5 / BPTC (64 bytes) 960 (probe, 2026-12-22). MixMage
   draws only into R8G8B8A8 images.
-- `LoadImageArray` / `LoadImageArrayFromMemory` / `UnloadImageArray` (rtextures.c, upstream 2b43a22b, 2026-12-30, replacing
-  `LoadImageAnim` / `LoadImageAnimFromMemory`; MixMage calls none): stb_image's GIF loader returns NULL for a GIF that fails
-  after one or more good frames but still sets the frame count (`*z = layers`), so the GIF branch callocs that many images and
-  memcpy's each frame from NULL + offset (probe, 2026-12-31: 184 of 306 truncated copies of scarfy_run.gif, access violation
-  reading 0x0); the old functions never touched the NULL data.
 - `ImageBlurGaussian`: a negative blurSize still reads out of bounds (bb2c3a0d, #6501, fixed blurSize >= a side only).
 - `ImageResizeCanvas`, `ImageResize`, `ImageCrop` replace the data with level 0 only but keep `mipmaps` > 1, so a later
   `ImageCopy` / `LoadTextureFromImage` reads past the buffer. `ImageResizeCanvas` to the same size ignores the offset
